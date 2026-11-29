@@ -1,0 +1,14 @@
+build/
+cmake-build-*/
+.vscode/
+.idea/
+
+# generated data and results
+data/*
+!data/.gitkeep
+results/*
+!results/.gitkeep
+
+# python
+.venv/
+__pycache__/
