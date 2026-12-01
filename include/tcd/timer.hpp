@@ -6,13 +6,14 @@ namespace tcd {
 
 class Timer {
 public:
-    Timer() : t0_(clock::now()) {}
-    void   reset() { t0_ = clock::now(); }
-    double seconds() const { return std::chrono::duration<double>(clock::now() - t0_).count(); }
+    Timer() { reset(); }
+    void reset() { start = std::chrono::steady_clock::now(); }
+    double seconds() const {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    }
 
 private:
-    using clock = std::chrono::steady_clock;
-    clock::time_point t0_;
+    std::chrono::steady_clock::time_point start;
 };
 
-}  // namespace tcd
+}
