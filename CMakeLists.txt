@@ -9,60 +9,49 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
-option(TCD_WITH_OPENMP "Build the OpenMP version"              ON)
-option(TCD_WITH_MPI    "Build the MPI version"                 ON)
-option(TCD_WITH_CUDA   "Build the CUDA version (if nvcc found)" ON)
-
-# ---------------------------------------------------------------- common ---
 add_library(tcd_common STATIC
+  src/cli/cli.cpp
   src/common/io.cpp
-  src/common/cli.cpp
   src/common/detector.cpp
   src/common/report.cpp
 )
 target_include_directories(tcd_common PUBLIC include)
-target_compile_options(tcd_common PRIVATE
-  $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra>)
+target_compile_options(tcd_common PRIVATE -Wall -Wextra)
 
-# ------------------------------------------------------------ sequential ---
-# Reference implementation: every parallel version must reproduce its output.
 add_executable(tcd_seq src/seq/main.cpp)
 target_link_libraries(tcd_seq PRIVATE tcd_common)
 
-# ---------------------------------------------------------------- OpenMP ---
+if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang" AND NOT OpenMP_CXX_FLAGS)
+  execute_process(COMMAND brew --prefix libomp
+                  OUTPUT_VARIABLE LIBOMP_PREFIX OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(NOT EXISTS "${LIBOMP_PREFIX}/lib/libomp.dylib")
+    set(LIBOMP_PREFIX "")
+    foreach(dir /opt/homebrew/opt/libomp /usr/local/opt/libomp)
+      if(EXISTS ${dir}/lib/libomp.dylib)
+        set(LIBOMP_PREFIX ${dir})
+      endif()
+    endforeach()
+  endif()
+  if(LIBOMP_PREFIX)
+    set(OpenMP_CXX_FLAGS "-Xclang -fopenmp -I${LIBOMP_PREFIX}/include")
+    set(OpenMP_CXX_LIB_NAMES omp)
+    set(OpenMP_omp_LIBRARY ${LIBOMP_PREFIX}/lib/libomp.dylib)
+  else()
+    message(WARNING "libomp not found, run: brew install libomp")
+  endif()
+endif()
+
 find_package(OpenMP)
-if(TCD_WITH_OPENMP AND OpenMP_CXX_FOUND)
+if(OpenMP_CXX_FOUND)
   add_executable(tcd_omp src/omp/main.cpp)
   target_link_libraries(tcd_omp PRIVATE tcd_common OpenMP::OpenMP_CXX)
-else()
-  message(STATUS "OpenMP not found/disabled - skipping tcd_omp")
 endif()
 
-# ------------------------------------------------------------------- MPI ---
 find_package(MPI COMPONENTS CXX)
-if(TCD_WITH_MPI AND MPI_CXX_FOUND)
+if(MPI_CXX_FOUND)
   add_executable(tcd_mpi src/mpi/main.cpp)
   target_link_libraries(tcd_mpi PRIVATE tcd_common MPI::MPI_CXX)
-  if(OpenMP_CXX_FOUND)          # optional hybrid MPI+OpenMP inside each rank
+  if(OpenMP_CXX_FOUND)
     target_link_libraries(tcd_mpi PRIVATE OpenMP::OpenMP_CXX)
-  endif()
-else()
-  message(STATUS "MPI not found/disabled - skipping tcd_mpi")
-endif()
-
-# ------------------------------------------------------------------ CUDA ---
-if(TCD_WITH_CUDA)
-  include(CheckLanguage)
-  check_language(CUDA)
-  if(CMAKE_CUDA_COMPILER)
-    enable_language(CUDA)
-    set(CMAKE_CUDA_STANDARD 17)
-    if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
-      set(CMAKE_CUDA_ARCHITECTURES native)
-    endif()
-    add_executable(tcd_cuda src/cuda/main.cu)
-    target_link_libraries(tcd_cuda PRIVATE tcd_common)
-  else()
-    message(STATUS "nvcc not found - skipping tcd_cuda")
   endif()
 endif()
